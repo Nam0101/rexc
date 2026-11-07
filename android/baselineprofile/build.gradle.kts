@@ -11,6 +11,9 @@ android {
     minSdk = 28
     targetSdk = 36
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    // The macrobenchmarks run on the rexc-bench emulator (scripts/m4-emulator.sh): their numbers
+    // compare one build with another, not with a phone.
+    testInstrumentationRunnerArguments["androidx.benchmark.suppressErrors"] = "EMULATOR"
   }
 
   targetProjectPath = ":app"
