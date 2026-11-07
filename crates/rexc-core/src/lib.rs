@@ -11,6 +11,7 @@ pub mod model;
 mod notify;
 pub mod store;
 pub mod terminal;
+mod upload;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -109,6 +110,9 @@ pub enum EngineError {
     NotWaiting,
     #[error("{0}")]
     Connect(String),
+    /// Sending a file to the server failed; the message says why.
+    #[error("{0}")]
+    Upload(String),
     #[error("{0}")]
     Client(#[from] rexc_client::ClientError),
     #[error("{0}")]
@@ -423,6 +427,13 @@ impl Engine {
         Ok(())
     }
 
+    /// Send `bytes` to the server as `name`, in a new private directory under /tmp, and
+    /// return the file's path there.
+    pub fn upload_file(&self, host_id: &str, session_id: &str, name: &str, bytes: &[u8]) -> Result<String> {
+        let control = self.host(host_id)?.control().ok_or(EngineError::Offline)?;
+        self.block_on(upload::upload(&control, session_id, name, bytes))
+    }
+
     pub fn new_session(&self, host_id: &str, label: Option<&str>) -> Result<String> {
         let mut payload = json!({"initial_windows": [{"layout": {"block": {"flavor": rexc_proto::SHELL_FLAVOR}}}]});
         if let Some(l) = label.filter(|l| !l.trim().is_empty()) {
@@ -649,6 +660,16 @@ impl Engine {
         };
         t.write(bytes);
         Ok(())
+    }
+
+    /// Send a file, such as a pasted image, to the pane's server and type its path in
+    /// without Enter, for an agent there to read. Returns the path.
+    pub fn terminal_attach_file(&self, id: u64, name: &str, bytes: &[u8]) -> Result<String> {
+        let t = self.terminal(id)?;
+        let control = t.host.control().ok_or(EngineError::Offline)?;
+        let path = self.block_on(upload::upload(&control, &t.session_id, name, bytes))?;
+        self.terminal_insert(id, &path)?;
+        Ok(path)
     }
 
     /// Scroll history by rows; when a full-screen program tracks the mouse,

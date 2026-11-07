@@ -39,7 +39,7 @@ fun TerminalRoute(
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   val context = LocalContext.current
   val snackbar = remember { SnackbarHostState() }
-  val input = remember { TerminalInput(context) }
+  val input = remember { TerminalInput(context) { viewModel.onEvent(TerminalUiEvent.AttachImage(it)) } }
   var askToOpen by remember { mutableStateOf<String?>(null) }
   LaunchedEffect(state.terminal) { input.terminal = state.terminal }
   LaunchedEffect(state.gone) { if (state.gone) onBack() }

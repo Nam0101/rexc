@@ -48,6 +48,7 @@ enum class DockAction(val id: String, val title: String) {
   SWITCHER("switcher", "Quick switcher"),
   MAP("map", "Pane map"),
   MIC("mic", "Voice input"),
+  IMAGE("image", "Send an image"),
   ;
 
   companion object {
@@ -93,6 +94,7 @@ data class DockLayout(val items: List<DockItem>) {
         action(DockAction.PASTE),
         action(DockAction.KEYBOARD),
         action(DockAction.PALETTE),
+        action(DockAction.IMAGE),
         action(DockAction.MIC),
       ),
     )

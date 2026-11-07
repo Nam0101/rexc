@@ -1,5 +1,6 @@
 package dev.namnv.rexc.presentation.terminal
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.assisted.Assisted
@@ -11,11 +12,13 @@ import dev.namnv.rexc.base.HasEventFlow
 import dev.namnv.rexc.core.dispatcher.AppCoroutineDispatchers
 import dev.namnv.rexc.core.dispatcher.WHILE_UI_SUBSCRIBED
 import dev.namnv.rexc.data.EngineRepository
+import dev.namnv.rexc.data.ImageEncoder
 import dev.namnv.rexc.data.OpenMode
 import dev.namnv.rexc.data.SettingsRepository
 import dev.namnv.rexc.data.TerminalController
 import dev.namnv.rexc.navigation.Terminal
 import dev.namnv.rexc.presentation.share.PendingShare
+import java.io.IOException
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.Job
@@ -42,6 +45,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import timber.log.Timber
 import uniffi.rexc_ffi.Event
 import uniffi.rexc_ffi.Frame
 import uniffi.rexc_ffi.Host
@@ -54,6 +58,9 @@ private const val SEARCH_DEBOUNCE_MS = 150L
 
 /** How long a shared text waits for its pane's snapshot before it is dropped. */
 private const val SHARE_WAIT_MS = 15_000L
+
+/** What a sent image is called on the server, in a fresh private directory of its own. */
+private const val IMAGE_NAME = "image.jpg"
 
 /** The palette entry that opens the find bar; the id dock-palette registered. */
 private const val REQUEST_FIND = "find"
@@ -69,6 +76,7 @@ class TerminalViewModel @AssistedInject constructor(
   private val settings: SettingsRepository,
   private val dispatchers: AppCoroutineDispatchers,
   private val shares: PendingShare,
+  private val images: ImageEncoder,
 ) : ViewModel(),
   HasEventFlow<TerminalEffect> {
   @AssistedFactory
@@ -249,6 +257,33 @@ class TerminalViewModel @AssistedInject constructor(
       }
       is TerminalUiEvent.OpenUrl -> effects.trySend(TerminalEffect.OpenUrl(event.url))
       is TerminalUiEvent.SearchEvent -> onSearchEvent(event, state.terminal)
+      is TerminalUiEvent.AttachImage -> attachImage(state.terminal, event.uri)
+    }
+  }
+
+  /** Scales the image, sends it to the pane's server and types its path at the prompt (no Enter). */
+  private fun attachImage(terminal: TerminalController?, uri: Uri) {
+    if (terminal == null) return
+    effects.trySend(TerminalEffect.Message("Sending image…"))
+    viewModelScope.launch {
+      val jpeg = try {
+        withContext(dispatchers.io) { images.jpeg(uri) }
+      } catch (e: IOException) {
+        Timber.w(e, "reading image")
+        null
+      } catch (e: SecurityException) {
+        Timber.w(e, "reading image")
+        null
+      }
+      if (jpeg == null) {
+        effects.trySend(TerminalEffect.Message("Couldn't read that image"))
+        return@launch
+      }
+      try {
+        repo.call { terminalAttachFile(terminal.id, IMAGE_NAME, jpeg) }
+      } catch (e: RexcException) {
+        effects.trySend(TerminalEffect.Message(e.message ?: "Couldn't send the image"))
+      }
     }
   }
 

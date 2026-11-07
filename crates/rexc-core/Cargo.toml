@@ -17,3 +17,4 @@ tokio.workspace = true
 tracing.workspace = true
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 parking_lot = "0.12"
+base64 = "0.22"

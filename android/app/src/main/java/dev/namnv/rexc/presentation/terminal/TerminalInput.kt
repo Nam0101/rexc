@@ -3,6 +3,7 @@ package dev.namnv.rexc.presentation.terminal
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.net.Uri
 import android.view.KeyEvent
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -17,7 +18,7 @@ import uniffi.rexc_ffi.KeyMods
  * Rust engine from the terminal's own modes; nothing here guesses escape codes.
  */
 @Stable
-class TerminalInput(private val context: Context) {
+class TerminalInput(private val context: Context, private val onImage: (Uri) -> Unit = {}) {
   var terminal: TerminalController? by mutableStateOf(null)
 
   var ctrl by mutableStateOf(false)
@@ -108,15 +109,30 @@ class TerminalInput(private val context: Context) {
     terminal?.sendText(s)
   }
 
+  /**
+   * The clipboard at the prompt. A copied picture goes to the server and its path comes back
+   * (the soft keyboard offers no image paste in the terminal's password-style field); text is pasted.
+   */
   fun paste() {
     val cm = context.getSystemService(ClipboardManager::class.java)
-    val s = cm.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString() ?: return
-    terminal?.paste(s)
+    val clip = cm.primaryClip ?: return
+    val item = clip.getItemAt(0)
+    val image = item.uri?.takeIf { clip.description.hasMimeType("image/*") }
+    if (image != null) {
+      attachImage(image)
+    } else {
+      item.coerceToText(context)?.toString()?.let { terminal?.paste(it) }
+    }
   }
 
   /** Types [s] at the prompt, without Enter. */
   fun insert(s: String) {
     terminal?.insert(s)
+  }
+
+  /** An image from the clipboard or the photo picker, to send to the server for the prompt. */
+  fun attachImage(uri: Uri) {
+    if (terminal != null) onImage(uri)
   }
 
   fun copy(s: String) {

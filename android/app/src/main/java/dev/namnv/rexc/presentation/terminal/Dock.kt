@@ -5,6 +5,7 @@ import android.content.Intent
 import android.speech.RecognizerIntent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -34,6 +35,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.KeyboardHide
@@ -173,6 +175,7 @@ private fun DockCap(
       DockAction.SWITCHER -> Key("⇄", onEdit) { onOpenSheet(TerminalSheet.SWITCHER) }
       DockAction.MAP -> Key("▦", onEdit) { onOpenSheet(TerminalSheet.MAP) }
       DockAction.MIC -> VoiceKey(input)
+      DockAction.IMAGE -> ImageKey(input)
       null -> Unit
     }
   }
@@ -292,6 +295,17 @@ private fun VoiceKey(input: TerminalInput) {
     } catch (_: ActivityNotFoundException) {
       Toast.makeText(context, "Voice input isn't available", Toast.LENGTH_SHORT).show()
     }
+  }
+}
+
+/** Picks a photo; its path on the server goes in at the prompt. */
+@Composable
+private fun ImageKey(input: TerminalInput) {
+  val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+    uri?.let(input::attachImage)
+  }
+  IconKey(Icons.Default.AddPhotoAlternate, "Send an image") {
+    pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
   }
 }
 

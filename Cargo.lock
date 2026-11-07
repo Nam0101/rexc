@@ -709,6 +709,7 @@ dependencies = [
 name = "rexc-core"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "futures-util",
  "parking_lot",
  "rexc-client",

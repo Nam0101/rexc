@@ -1,5 +1,6 @@
 package dev.namnv.rexc.presentation.terminal
 
+import android.net.Uri
 import androidx.compose.runtime.Immutable
 import dev.namnv.rexc.data.TerminalController
 import dev.namnv.rexc.navigation.Terminal
@@ -105,6 +106,9 @@ sealed interface TerminalUiEvent {
   data object Release : TerminalUiEvent
   data object Clear : TerminalUiEvent
   data class OpenUrl(val url: String) : TerminalUiEvent
+
+  /** Send this image to the pane's server and type its path at the prompt. */
+  data class AttachImage(val uri: Uri) : TerminalUiEvent
 
   /** The palette, switcher and layout map act on panes other than the shown one. */
   sealed interface SheetEvent : TerminalUiEvent

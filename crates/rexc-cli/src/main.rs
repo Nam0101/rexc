@@ -7,6 +7,7 @@
 //!   rexc take ADDR SESSION BLOCK        same, taking ownership (the pane reflows to 100x30)
 //!   rexc preview ADDR SESSION BLOCK     the pane's last lines without opening it (the inbox card)
 //!   rexc reply ADDR SESSION BLOCK TEXT  type TEXT and Enter into the pane on a connection made for it
+//!   rexc upload ADDR SESSION FILE       send FILE to the server the way a pasted image goes, print its path there
 //!
 //! ADDR defaults to $REX_SERVER, then the local Rex socket.
 
@@ -53,8 +54,17 @@ async fn main() {
             // No connect first: the engine must bring the host up for this one call, as from a notification.
             tokio::task::spawn_blocking(move || with_engine(&addr, false, |e, h| Ok(e.quick_reply(h, &s, &b, &t, true, None)?)).map_err(|e| e.to_string())).await.unwrap_or_else(|e| Err(e.to_string())).map_err(Into::into)
         }
+        "upload" if args.len() >= 4 => {
+            let (addr, s, file) = (addr.clone(), args[2].clone(), std::path::PathBuf::from(&args[3]));
+            tokio::task::spawn_blocking(move || with_engine(&addr, true, |e, h| {
+                let bytes = std::fs::read(&file)?;
+                let name = file.file_name().and_then(|n| n.to_str()).ok_or("FILE needs a name")?;
+                println!("{}", e.upload_file(h, &s, name, &bytes)?);
+                Ok(())
+            }).map_err(|e| e.to_string())).await.unwrap_or_else(|e| Err(e.to_string())).map_err(Into::into)
+        }
         _ => {
-            eprintln!("usage: rexc ls|watch [ADDR] | rexc qr ADDR [NAME] | rexc stream|screen|take|preview ADDR SESSION BLOCK | rexc reply ADDR SESSION BLOCK TEXT");
+            eprintln!("usage: rexc ls|watch [ADDR] | rexc qr ADDR [NAME] | rexc stream|screen|take|preview ADDR SESSION BLOCK | rexc reply ADDR SESSION BLOCK TEXT | rexc upload ADDR SESSION FILE");
             std::process::exit(2);
         }
     };

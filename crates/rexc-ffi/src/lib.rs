@@ -48,7 +48,7 @@ impl From<core::EngineError> for RexcError {
             core::EngineError::NotWaiting => Self::NotWaiting,
             core::EngineError::Client(c) => Self::Client(c.to_string()),
             core::EngineError::Io(i) => Self::Io(i.to_string()),
-            core::EngineError::Connect(m) => Self::Client(m),
+            core::EngineError::Connect(m) | core::EngineError::Upload(m) => Self::Client(m),
         }
     }
 }
@@ -897,6 +897,11 @@ impl Rexc {
     /// one, else the line breaks become spaces and other control characters but tab go.
     pub fn terminal_insert(&self, terminal_id: u64, text: String) -> Result<()> {
         Ok(self.engine.terminal_insert(terminal_id, &text)?)
+    }
+    /// Send a file, such as a pasted image, to the pane's server (a new private directory
+    /// under /tmp) and type its path in without Enter. Blocks until the server has it.
+    pub fn terminal_attach_file(&self, terminal_id: u64, name: String, bytes: Vec<u8>) -> Result<String> {
+        Ok(self.engine.terminal_attach_file(terminal_id, &name, &bytes)?)
     }
     pub fn terminal_scroll(&self, terminal_id: u64, delta_rows: i32, col: u16, row: u16) -> Result<()> {
         Ok(self.engine.terminal_scroll(terminal_id, delta_rows, col, row)?)
