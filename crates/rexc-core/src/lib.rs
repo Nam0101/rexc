@@ -865,7 +865,8 @@ fn still_waiting(block: Option<&BlockState>, prompt: &Prompt) -> bool {
     block.is_some_and(|b| {
         b.programs.iter().any(|p| {
             let same_msg = match (&p.msg, &prompt.msg) {
-                (Some(now), Some(then)) => now == then,
+                // The alert carried the message cut to its limit.
+                (Some(now), Some(then)) => host::prompt_msg(now) == *then,
                 _ => true,
             };
             p.state == ProgramState::Blocked && p.kind == prompt.kind && same_msg
@@ -937,6 +938,10 @@ mod tests {
         assert!(!still_waiting(Some(&block(status(ProgramState::Done, "permission", Some("Allow Bash?")))), &prompt));
         assert!(!still_waiting(Some(&BlockState::default()), &prompt));
         assert!(!still_waiting(None, &prompt));
+        // A message longer than an alert carries matches its cut form.
+        let long = "x".repeat(host::PROMPT_MSG_MAX * 2);
+        let cut = Prompt { msg: Some(host::prompt_msg(&long)), ..prompt.clone() };
+        assert!(still_waiting(Some(&block(status(ProgramState::Blocked, "permission", Some(&long)))), &cut));
     }
 
     #[test]

@@ -41,7 +41,7 @@ class AlertService : Service() {
       else -> {
         // A null intent is the system bringing us back after a kill: the fresh engine has not connected yet.
         if (intent == null) engine.connectWatched()
-        watch(Notifications.watching(this, watched, stopIntent()))
+        watch(Notifications.watching(this, watched, stopIntent(), engine.appLock))
         START_STICKY
       }
     }

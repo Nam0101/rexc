@@ -54,6 +54,8 @@ pub struct HostHandle {
     pub(crate) client_info: ClientInfo,
     /// What each block last alerted about, so the same status arriving again stays quiet.
     alerted: Mutex<AlertLedger>,
+    /// The newest alert waiting out its grace in each block.
+    pending_alerts: Mutex<PendingAlerts>,
     /// Where the session tree is cached; `None` once the host is removed (or in tests).
     cache: Arc<Mutex<Option<PathBuf>>>,
     cache_pending: AtomicBool,
@@ -90,6 +92,32 @@ impl AlertLedger {
     }
 }
 
+/// Alerts waiting out their grace, newest per block. A status that flaps away and back within the
+/// grace schedules a second check; only the newest may deliver, so the phone buzzes once.
+#[derive(Debug, Default)]
+struct PendingAlerts {
+    issued: u64,
+    newest: HashMap<String, u64>,
+}
+
+impl PendingAlerts {
+    /// A ticket for a new alert in the block; it supersedes any earlier one still waiting.
+    fn arm(&mut self, block_id: &str) -> u64 {
+        self.issued += 1;
+        self.newest.insert(block_id.to_string(), self.issued);
+        self.issued
+    }
+
+    /// Whether `ticket` is still the block's newest (then it is used up).
+    fn take(&mut self, block_id: &str, ticket: u64) -> bool {
+        let newest = self.newest.get(block_id) == Some(&ticket);
+        if newest {
+            self.newest.remove(block_id);
+        }
+        newest
+    }
+}
+
 impl HostHandle {
     /// With `cache`, the host starts from the session tree cached there, marked stale.
     pub fn spawn(record: HostRecord, notifier: Notifier, terminals: Arc<TerminalRegistry>, client_info: ClientInfo, cache: Option<PathBuf>, handle: &tokio::runtime::Handle) -> Arc<Self> {
@@ -110,6 +138,7 @@ impl HostHandle {
             terminals,
             client_info,
             alerted: Mutex::new(AlertLedger::default()),
+            pending_alerts: Mutex::new(PendingAlerts::default()),
             cache: Arc::new(Mutex::new(cache)),
             cache_pending: AtomicBool::new(false),
         });
@@ -590,7 +619,7 @@ fn apply_block_event(host: &Arc<HostHandle>, session_id: &str, block_id: &str, e
                 if let Some(last) = host.alerted.lock().note(block_id, key.clone()) {
                     let was_working = previous == Some(ProgramState::Working) || last == Some(ProgramState::Working);
                     alert = match record.state {
-                        ProgramState::Blocked => Some(make_alert(AlertKind::Blocked { kind: record.kind.clone(), msg: record.msg.clone() }, format!("{app} needs you"), body)),
+                        ProgramState::Blocked => Some(make_alert(AlertKind::Blocked { kind: record.kind.clone(), msg: record.msg.as_deref().map(prompt_msg) }, format!("{app} needs you"), body)),
                         ProgramState::Error => Some(make_alert(AlertKind::Error, format!("{app} failed"), body)),
                         ProgramState::Done if was_working => Some(make_alert(AlertKind::Done, format!("{app} finished"), body)),
                         _ => None,
@@ -630,10 +659,15 @@ fn apply_block_event(host: &Arc<HostHandle>, session_id: &str, block_id: &str, e
     }
     let Some(alert) = alert else { return };
     let Some((program_id, key)) = grace else { return deliver(host, alert) };
+    let ticket = host.pending_alerts.lock().arm(&alert.block_id);
     let host = host.clone();
     let session_id = session_id.to_string();
     tokio::spawn(async move {
         tokio::time::sleep(ALERT_GRACE).await;
+        // A newer alert for this block is waiting out its own grace and speaks for the block.
+        if !host.pending_alerts.lock().take(&alert.block_id, ticket) {
+            return;
+        }
         let held = still_alerting(host.state.lock().block(&session_id, &alert.block_id), &program_id, &key);
         if held {
             deliver(&host, alert);
@@ -658,6 +692,20 @@ fn still_alerting(block: Option<&BlockState>, program_id: &str, key: &AlertKey) 
         Some(p) => p.state == key.state && p.kind == key.kind && p.msg == key.msg,
         None => key.state != ProgramState::Blocked,
     }
+}
+
+/// The most of a prompt's message (in bytes) that an alert carries. It rides in the notification's
+/// intents, so a program must not make them unbounded; the stale-reply check cuts the live
+/// message the same way before comparing.
+pub(crate) const PROMPT_MSG_MAX: usize = 1024;
+
+/// `msg` cut to [`PROMPT_MSG_MAX`] bytes at a character boundary, otherwise unchanged.
+pub(crate) fn prompt_msg(msg: &str) -> String {
+    let mut end = msg.len().min(PROMPT_MSG_MAX);
+    while !msg.is_char_boundary(end) {
+        end -= 1;
+    }
+    msg[..end].to_string()
 }
 
 /// Text from a program made safe for a notification: no control or bidi-override characters,
@@ -741,6 +789,30 @@ mod tests {
         status(&host, "", ProgramState::Blocked, "Allow Bash?");
         past_grace().await;
         assert_eq!(alerts.0.lock().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_status_that_flaps_away_and_back_within_the_grace_alerts_once() {
+        let (host, alerts) = test_host();
+        status(&host, "", ProgramState::Working, "");
+        status(&host, "", ProgramState::Blocked, "Allow Bash?");
+        status(&host, "", ProgramState::Working, "");
+        status(&host, "", ProgramState::Blocked, "Allow Bash?");
+        past_grace().await;
+        assert_eq!(alerts.0.lock().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_long_prompt_message_is_cut_in_the_alert() {
+        let (host, alerts) = test_host();
+        status(&host, "", ProgramState::Working, "");
+        status(&host, "", ProgramState::Blocked, &"é".repeat(PROMPT_MSG_MAX));
+        past_grace().await;
+        let got = alerts.0.lock().clone();
+        let AlertKind::Blocked { msg: Some(msg), .. } = &got[0].kind else { panic!("{:?}", got[0].kind) };
+        assert_eq!(msg.len(), PROMPT_MSG_MAX, "1024 bytes is 512 two-byte characters");
+        assert_eq!(prompt_msg("Allow Bash?"), "Allow Bash?");
+        assert_eq!(prompt_msg(&format!("a{}", "é".repeat(PROMPT_MSG_MAX))).len(), PROMPT_MSG_MAX - 1, "never splits a character");
     }
 
     #[tokio::test]

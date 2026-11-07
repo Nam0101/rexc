@@ -48,8 +48,11 @@ object Notifications {
     )
   }
 
-  /** The quiet, ongoing notice behind [AlertService]; its Stop action turns background alerts off. */
-  fun watching(context: Context, hosts: List<HostRecord>, stop: PendingIntent): Notification {
+  /**
+   * The quiet, ongoing notice behind [AlertService]; its Stop action turns background alerts off.
+   * It names the watched servers, so with [appLock] on it stays off the lock screen.
+   */
+  fun watching(context: Context, hosts: List<HostRecord>, stop: PendingIntent, appLock: Boolean): Notification {
     val open = PendingIntent.getActivity(
       context,
       0,
@@ -70,6 +73,7 @@ object Notifications {
         ).build(),
       )
       .setCategory(Notification.CATEGORY_SERVICE)
+      .hiddenWhenLocked(appLock)
       .build()
   }
 
@@ -121,13 +125,13 @@ object Notifications {
       .setGroup(alert.hostId)
       .setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
       .apply { if (withActions) addActions(context, alert, id, appLock) }
-      .apply { if (appLock) setVisibility(Notification.VISIBILITY_SECRET) }
+      .hiddenWhenLocked(appLock)
       .build()
     val nm = context.getSystemService(NotificationManager::class.java)
     nm.notify(id, n)
     nm.notify(
       alert.hostId.hashCode(),
-      groupSummary(context, alert).apply { if (appLock) setVisibility(Notification.VISIBILITY_SECRET) }.build(),
+      groupSummary(context, alert).hiddenWhenLocked(appLock).build(),
     )
   }
 
@@ -136,6 +140,13 @@ object Notifications {
     AlertKind.Done -> FINISHED
     AlertKind.Error, AlertKind.Notification -> UPDATES
   }
+
+  /**
+   * With the app lock on, off the lock screen entirely: Android redacts a private notification only
+   * when the user turned off sensitive content system-wide, which is not the default.
+   */
+  private fun Notification.Builder.hiddenWhenLocked(appLock: Boolean): Notification.Builder =
+    apply { if (appLock) setVisibility(Notification.VISIBILITY_SECRET) }
 
   /** One bundle per host; its own sound is off so only the alerts inside it make noise. */
   private fun groupSummary(context: Context, alert: Alert): Notification.Builder =
@@ -209,8 +220,11 @@ object Notifications {
     putExtra(ReplyReceiver.EXTRA_PROMPT_MESSAGE, kind.message)
   }
 
-  /** Replaces a replied-to notification: Android keeps the reply field spinning until it changes. */
-  fun replied(context: Context, id: Int, text: String, error: String?) {
+  /**
+   * Replaces a replied-to notification: Android keeps the reply field spinning until it changes.
+   * It shows the reply, so with [appLock] on it stays off the lock screen, like the alert it replaces.
+   */
+  fun replied(context: Context, id: Int, text: String, error: String?, appLock: Boolean) {
     val n = Notification.Builder(context, UPDATES)
       .setSmallIcon(R.drawable.ic_notification)
       .setContentTitle(if (error == null) "Sent" else "Couldn't send")
@@ -218,18 +232,20 @@ object Notifications {
       .setTimeoutAfter(if (error == null) SENT_TIMEOUT_MS else 0)
       .setOnlyAlertOnce(true)
       .setAutoCancel(true)
+      .hiddenWhenLocked(appLock)
       .build()
     context.getSystemService(NotificationManager::class.java).notify(id, n)
   }
 
   /** Replaces a notification whose prompt was gone by the time the reply went out: nothing was typed. */
-  fun notWaiting(context: Context, id: Int, text: String, message: String?) {
+  fun notWaiting(context: Context, id: Int, text: String, message: String?, appLock: Boolean) {
     val n = Notification.Builder(context, UPDATES)
       .setSmallIcon(R.drawable.ic_notification)
       .setContentTitle(message ?: "No longer waiting — reply not sent")
       .setContentText(text)
       .setOnlyAlertOnce(true)
       .setAutoCancel(true)
+      .hiddenWhenLocked(appLock)
       .build()
     context.getSystemService(NotificationManager::class.java).notify(id, n)
   }

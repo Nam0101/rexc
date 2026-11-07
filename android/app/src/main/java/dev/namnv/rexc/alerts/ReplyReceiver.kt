@@ -48,12 +48,12 @@ class ReplyReceiver : BroadcastReceiver() {
     scope.launch {
       try {
         engine.call { quickReply(reply.host, reply.session, reply.block, reply.text, reply.prompt, reply.enter) }
-        Notifications.replied(context, reply.id, reply.label, null)
+        Notifications.replied(context, reply.id, reply.label, null, engine.appLock)
       } catch (e: RexcException.NotWaiting) {
-        Notifications.notWaiting(context, reply.id, reply.label, e.message)
+        Notifications.notWaiting(context, reply.id, reply.label, e.message, engine.appLock)
       } catch (e: RexcException) {
         Timber.w(e, "Reply from notification failed")
-        Notifications.replied(context, reply.id, reply.label, e.message ?: "the server refused")
+        Notifications.replied(context, reply.id, reply.label, e.message ?: "the server refused", engine.appLock)
       }
       pending.finish()
     }

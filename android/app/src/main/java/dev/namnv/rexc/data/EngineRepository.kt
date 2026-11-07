@@ -109,7 +109,7 @@ class EngineRepository @Inject constructor(
     when (event) {
       is Event.Hosts, is Event.Host -> refresh()
       is Event.Alert -> if (!inForeground) {
-        Notifications.show(context, event.alert, appLock = settings.get().settings.value.appLock)
+        Notifications.show(context, event.alert, appLock)
       }
       is Event.Clipboard -> scope.launch(dispatchers.main) {
         context.getSystemService(
@@ -129,6 +129,9 @@ class EngineRepository @Inject constructor(
       syncAlertService()
     }
   }
+
+  /** Whether the app lock is on; notifications then stay off the lock screen. */
+  val appLock: Boolean get() = settings.get().settings.value.appLock
 
   /** Hosts that keep their connection, and so their alerts, while the app is away. */
   fun watchedHosts(): List<HostRecord> = engine.hosts().filter { it.backgroundAlerts }
