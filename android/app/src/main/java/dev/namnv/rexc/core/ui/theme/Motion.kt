@@ -40,7 +40,10 @@ object Motion {
   fun <T> touch(): FiniteAnimationSpec<T> = spring(dampingRatio = TOUCH_DAMPING, stiffness = Spring.StiffnessMedium)
 
   /** The spring things settle on after a change: slower, barely bouncy. */
-  fun <T> settle(): FiniteAnimationSpec<T> = spring(dampingRatio = SETTLE_DAMPING, stiffness = Spring.StiffnessMediumLow)
+  fun <T> settle(): FiniteAnimationSpec<T> = spring(
+    dampingRatio = SETTLE_DAMPING,
+    stiffness = Spring.StiffnessMediumLow,
+  )
 
   private const val TOUCH_DAMPING = 0.7f
   private const val SETTLE_DAMPING = 0.85f

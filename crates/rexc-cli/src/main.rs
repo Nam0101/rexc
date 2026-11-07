@@ -43,7 +43,10 @@ async fn main() {
         "qr" if args.len() >= 2 => qr(&addr, args.get(2).map(String::as_str).unwrap_or("")),
         "preview" if args.len() >= 4 => {
             let (addr, s, b) = (addr.clone(), args[2].clone(), args[3].clone());
-            tokio::task::spawn_blocking(move || with_engine(&addr, true, |e, h| Ok(println!("{}", e.block_preview(h, &s, &b, 4)?))).map_err(|e| e.to_string())).await.unwrap_or_else(|e| Err(e.to_string())).map_err(Into::into)
+            tokio::task::spawn_blocking(move || with_engine(&addr, true, |e, h| {
+                println!("{}", e.block_preview(h, &s, &b, 4)?);
+                Ok(())
+            }).map_err(|e| e.to_string())).await.unwrap_or_else(|e| Err(e.to_string())).map_err(Into::into)
         }
         "reply" if args.len() >= 5 => {
             let (addr, s, b, t) = (addr.clone(), args[2].clone(), args[3].clone(), args[4].clone());

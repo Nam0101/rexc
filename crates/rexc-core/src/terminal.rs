@@ -308,10 +308,10 @@ async fn push_size(t: &TerminalHandle) {
         return;
     }
     let args = json!({"columns": v.cols, "rows": v.rows, "cell_width_px": v.cell_w, "cell_height_px": v.cell_h});
-    if let Some(control) = t.host.control() {
-        if let Err(e) = control.call_block(&t.session_id, &t.block_id, "resize", args).await {
-            tracing::debug!("resize: {e}");
-        }
+    if let Some(control) = t.host.control()
+        && let Err(e) = control.call_block(&t.session_id, &t.block_id, "resize", args).await
+    {
+        tracing::debug!("resize: {e}");
     }
 }
 

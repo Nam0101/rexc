@@ -1,0 +1,52 @@
+# The build toolchain, shared by CI and Release so their versions never drift apart.
+name: Toolchain
+description: Rust with Zig (libghostty-vt builds with it) and, for Android jobs, JDK 21, cargo-ndk and the NDK.
+
+inputs:
+  android:
+    description: Also set up JDK 21, the aarch64-linux-android target, cargo-ndk and the NDK.
+    default: "false"
+  zig-version:
+    default: 0.17.1
+  ndk-version:
+    default: 28.2.13676358
+  cargo-ndk-version:
+    default: 4.1.2
+
+runs:
+  using: composite
+  steps:
+    - if: inputs.android == 'true'
+      uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+      with:
+        distribution: temurin
+        java-version: 21
+
+    - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+      with:
+        version: ${{ inputs.zig-version }}
+        # libghostty-vt-sys keeps its zig caches in Cargo's OUT_DIR, which rust-cache saves.
+        use-cache: false
+
+    - name: Rust toolchain
+      shell: bash
+      env:
+        ANDROID: ${{ inputs.android }}
+      run: |
+        targets=()
+        [ "$ANDROID" = true ] && targets=(--target aarch64-linux-android)
+        rustup toolchain install stable --profile minimal --component clippy "${targets[@]}"
+        rustup default stable
+
+    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+    - if: inputs.android == 'true'
+      name: cargo-ndk and NDK
+      shell: bash
+      env:
+        NDK_VERSION: ${{ inputs.ndk-version }}
+        CARGO_NDK_VERSION: ${{ inputs.cargo-ndk-version }}
+      run: |
+        cargo install cargo-ndk --version "$CARGO_NDK_VERSION" --locked
+        yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
+        echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"

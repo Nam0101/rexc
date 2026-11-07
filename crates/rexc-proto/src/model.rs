@@ -263,17 +263,17 @@ pub struct ProcessInfo {
 impl ProcessInfo {
     /// The label Rex suggests: script, then argv0, then name.
     pub fn display_name(&self) -> String {
-        if let Some(s) = &self.script {
-            if let Some(base) = s.rsplit('/').next() {
-                return base.to_string();
-            }
+        if let Some(s) = &self.script
+            && let Some(base) = s.rsplit('/').next()
+        {
+            return base.to_string();
         }
         if let Some(a) = &self.argv0 {
             let a = a.trim_start_matches('-');
-            if let Some(base) = a.rsplit('/').next() {
-                if !base.is_empty() {
-                    return base.to_string();
-                }
+            if let Some(base) = a.rsplit('/').next()
+                && !base.is_empty()
+            {
+                return base.to_string();
             }
         }
         self.name.clone()

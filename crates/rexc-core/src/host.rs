@@ -447,21 +447,21 @@ async fn apply_event(host: &Arc<HostHandle>, control: &Control, event: ServerEve
                 }
             }
             host.changed();
-            if let Ok(v) = control.call("session.attach", json!({"session_id": s.session_id})).await {
-                if let Ok(view) = serde_json::from_value::<SessionView>(v["view"].clone()) {
-                    let blocks: Vec<String> = {
-                        let mut st = host.state.lock();
-                        match st.session_mut(&s.session_id) {
-                            Some(sess) => {
-                                sess.apply_view(&view);
-                                sess.windows.iter().flat_map(|w| w.blocks.iter().map(|b| b.block_id.clone())).collect()
-                            }
-                            None => Vec::new(),
+            if let Ok(v) = control.call("session.attach", json!({"session_id": s.session_id})).await
+                && let Ok(view) = serde_json::from_value::<SessionView>(v["view"].clone())
+            {
+                let blocks: Vec<String> = {
+                    let mut st = host.state.lock();
+                    match st.session_mut(&s.session_id) {
+                        Some(sess) => {
+                            sess.apply_view(&view);
+                            sess.windows.iter().flat_map(|w| w.blocks.iter().map(|b| b.block_id.clone())).collect()
                         }
-                    };
-                    host.changed();
-                    host.seed_blocks(control, &s.session_id, &blocks).await;
-                }
+                        None => Vec::new(),
+                    }
+                };
+                host.changed();
+                host.seed_blocks(control, &s.session_id, &blocks).await;
             }
         }
         ServerEvent::SessionDestroyed { session_id } => {
