@@ -208,12 +208,10 @@ class HomeViewModel @Inject constructor(private val repo: EngineRepository) :
     viewModelScope.launch {
       try {
         val id = repo.call {
-          val id = if (editor.hostId == null) {
-            addHost(name, editor.address.trim())
-          } else {
-            updateHost(editor.hostId, name, editor.address.trim(), editor.backgroundAlerts)
-            editor.hostId
-          }
+          val address = editor.address.trim()
+          // add_host starts a host without background alerts; the update carries the switch for new hosts too.
+          val id = editor.hostId ?: addHost(name, address)
+          updateHost(id, name, address, editor.backgroundAlerts)
           setHostTheme(id, editor.theme)
           id
         }
