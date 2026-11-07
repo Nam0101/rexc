@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
+import android.os.Trace
 import dagger.Lazy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.namnv.rexc.BuildConfig
@@ -78,14 +79,24 @@ class EngineRepository @Inject constructor(
   /** Host ids [AlertService] was last told about, so status churn does not restart it. */
   private var watchedIds: Set<String> = emptySet()
 
-  private val engine: Rexc = Rexc(
-    context.filesDir.absolutePath,
-    BuildConfig.VERSION_NAME,
-    "${Build.MANUFACTURER} ${Build.MODEL}".trim(),
-    object : RexcListener {
-      override fun onEvent(event: Event) = dispatch(event)
-    },
-  )
+  // Built here, on the main thread: loading the native library and the saved state takes about 10 ms on the bench
+  // emulator. Built in the background it took 26 ms, competing with the starting activity, which then waited for it,
+  // so a cold start with profiles gained nothing. Traced as rexc.engine for startup traces.
+  private val engine: Rexc = run {
+    Trace.beginSection("rexc.engine")
+    try {
+      Rexc(
+        context.filesDir.absolutePath,
+        BuildConfig.VERSION_NAME,
+        "${Build.MANUFACTURER} ${Build.MODEL}".trim(),
+        object : RexcListener {
+          override fun onEvent(event: Event) = dispatch(event)
+        },
+      )
+    } finally {
+      Trace.endSection()
+    }
+  }
 
   /** The built-in terminal themes, for the pickers. Parsed once from the engine's bundled files. */
   val terminalThemes: ImmutableList<TerminalTheme> by lazy { engine.terminalThemes().toImmutableList() }

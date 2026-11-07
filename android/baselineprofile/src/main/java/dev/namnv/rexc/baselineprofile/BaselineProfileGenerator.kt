@@ -3,51 +3,60 @@ package dev.namnv.rexc.baselineprofile
 import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.benchmark.macro.junit4.BaselineProfileRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Until
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Records the code a cold start and the first screens run, so release builds can precompile it.
- * Run `./gradlew :app:generateBaselineProfile` (needs an emulator or device; see this module's build file).
+ * Records the code a cold start, Home and a streaming terminal run, so release builds can precompile it.
+ * Run `./gradlew :app:generateBaselineProfile -Pandroid.testInstrumentationRunnerArguments.rexcServer=<address>`
+ * (on the headless emulator the build starts itself; see this module's build file). That server needs the
+ * session named by `rexcSession` (default rexc-test-bench) printing output. Without `rexcServer` it records
+ * Home and the Add server sheet only.
  */
 @RunWith(AndroidJUnit4::class)
 class BaselineProfileGenerator {
   @get:Rule
   val rule = BaselineProfileRule()
 
+  private val server: String? = InstrumentationRegistry.getArguments().getString("rexcServer")
+
+  @Before
+  fun addServer() {
+    server?.let { uiDevice().ensureServer(it) }
+  }
+
   @Test
   fun startupAndFirstSession() = rule.collect(packageName = PACKAGE, includeInStartupProfile = true) {
     pressHome()
     startActivityAndWait()
-    device.wait(Until.hasObject(By.pkg(PACKAGE)), UI_TIMEOUT_MS)
-    if (device.hasObject(By.desc("Server menu"))) openFirstSession() else openAndCloseServerEditor()
+    device.wait(Until.hasObject(By.desc("Add server")), UI_TIMEOUT_MS)
+    if (server != null) streamAndScroll() else openAndCloseServerEditor()
   }
 
-  /** A saved server: its first session row is the first clickable that is not a menu or the new-session row. */
-  private fun MacrobenchmarkScope.openFirstSession() {
-    val row = device.findObjects(By.clickable(true)).firstOrNull {
-      it.contentDescription != "Server menu" && it.text?.startsWith("New session") != true
-    } ?: return
-    row.click()
-    device.waitForIdle()
-    // The terminal draws and listens for input from here; give the engine a moment to stream a frame.
+  /** The terminal drawing streamed output and a fling back through it. */
+  private fun MacrobenchmarkScope.streamAndScroll() {
+    openSession(benchSession)
     Thread.sleep(TERMINAL_SETTLE_MS)
+    val x = device.displayWidth / 2
+    device.swipe(x, device.displayHeight / 4, x, device.displayHeight / 2, FLING_STEPS)
+    device.waitForIdle()
   }
 
   /** No server yet (a fresh emulator): the editor sheet is the next screen a user meets. */
   private fun MacrobenchmarkScope.openAndCloseServerEditor() {
-    device.findObject(By.text("Add server"))?.click()
+    device.findObject(By.desc("Add server"))?.click()
     device.wait(Until.hasObject(By.text("Address")), UI_TIMEOUT_MS)
     device.pressBack()
     device.waitForIdle()
   }
 
   private companion object {
-    const val PACKAGE = "dev.namnv.rexc"
-    const val UI_TIMEOUT_MS = 5_000L
     const val TERMINAL_SETTLE_MS = 2_000L
+    const val FLING_STEPS = 8
   }
 }
