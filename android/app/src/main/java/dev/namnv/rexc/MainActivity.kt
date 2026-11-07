@@ -47,12 +47,14 @@ import dev.namnv.rexc.lock.AppLock
 import dev.namnv.rexc.lock.DeviceAuth
 import dev.namnv.rexc.lock.LockCover
 import dev.namnv.rexc.navigation.Home
+import dev.namnv.rexc.navigation.Licenses
 import dev.namnv.rexc.navigation.Settings
 import dev.namnv.rexc.navigation.Terminal
 import dev.namnv.rexc.presentation.common.LocalSettings
 import dev.namnv.rexc.presentation.common.LocalSharedTransitionScope
 import dev.namnv.rexc.presentation.common.sharedBoundsFor
 import dev.namnv.rexc.presentation.home.HomeRoute
+import dev.namnv.rexc.presentation.licenses.LicensesRoute
 import dev.namnv.rexc.presentation.settings.SettingsRoute
 import dev.namnv.rexc.presentation.share.PendingShare
 import dev.namnv.rexc.presentation.share.ShareSheet
@@ -125,6 +127,7 @@ class MainActivity : ComponentActivity() {
   private var pendingShare by mutableStateOf<String?>(null)
 
   @OptIn(ExperimentalSharedTransitionApi::class)
+  @Suppress("LongMethod") // the nav graph: one entry per screen
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
@@ -159,7 +162,14 @@ class MainActivity : ComponentActivity() {
                     HomeRoute(onOpenTerminal = { backStack.add(it) }, onOpenSettings = { backStack.add(Settings) })
                   }
                   entry<Settings> {
-                    SettingsRoute(onBack = { backStack.removeLastOrNull() }, authenticate = ::authenticate)
+                    SettingsRoute(
+                      onBack = { backStack.removeLastOrNull() },
+                      authenticate = ::authenticate,
+                      onOpenLicenses = { backStack.add(Licenses) },
+                    )
+                  }
+                  entry<Licenses> {
+                    LicensesRoute(onBack = { backStack.removeLastOrNull() })
                   }
                   entry<Terminal>(metadata = mapOf(SHARED_ENTRY to true)) { key ->
                     TerminalRoute(
@@ -268,6 +278,7 @@ class MainActivity : ComponentActivity() {
       while (backStack.size > open + 1) backStack.removeLastOrNull()
       return
     }
+    if (backStack.lastOrNull() == Licenses) backStack.removeLastOrNull()
     if (backStack.lastOrNull().let { it is Terminal || it == Settings }) backStack.removeLastOrNull()
     backStack.add(target)
   }

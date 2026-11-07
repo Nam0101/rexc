@@ -1,10 +1,10 @@
 # The build toolchain, shared by CI and Release so their versions never drift apart.
 name: Toolchain
-description: Rust with Zig (libghostty-vt builds with it) and, for Android jobs, JDK 21, cargo-ndk and the NDK.
+description: Rust with Zig (libghostty-vt builds with it) and, for Android jobs, JDK 21, cargo-ndk, the NDK and cargo-about.
 
 inputs:
   android:
-    description: Also set up JDK 21, the aarch64-linux-android target, cargo-ndk and the NDK.
+    description: Also set up JDK 21, the aarch64-linux-android target, cargo-ndk, the NDK and cargo-about.
     default: "false"
   zig-version:
     default: 0.17.1
@@ -12,6 +12,8 @@ inputs:
     default: 28.2.13676358
   cargo-ndk-version:
     default: 4.1.2
+  cargo-about-version:
+    default: 0.9.3
 
 runs:
   using: composite
@@ -50,3 +52,10 @@ runs:
         cargo install cargo-ndk --version "$CARGO_NDK_VERSION" --locked
         yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
         echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+    - if: inputs.android == 'true'
+      name: cargo-about
+      shell: bash
+      env:
+        CARGO_ABOUT_VERSION: ${{ inputs.cargo-about-version }}
+      run: cargo install cargo-about --version "$CARGO_ABOUT_VERSION" --locked --features cli

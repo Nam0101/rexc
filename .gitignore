@@ -5,6 +5,9 @@
 /android/local.properties
 /android/app/src/main/jniLibs
 /android/app/src/main/java/uniffi
+/android/app/src/main/assets/rust-licenses.json
+/android/app/src/main/assets/LICENSE
+/android/app/src/main/assets/themes-NOTICE.md
 /android/.idea
 *.iml
 .DS_Store

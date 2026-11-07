@@ -11,6 +11,7 @@ plugins {
   alias(libs.plugins.baselineprofile)
   alias(libs.plugins.spotless)
   alias(libs.plugins.detekt)
+  alias(libs.plugins.aboutlibraries.android)
 }
 
 // The release workflow passes the tag's version and the upload key; local builds keep the defaults and the debug key.
@@ -140,6 +141,7 @@ dependencies {
   implementation(libs.timber)
   implementation(libs.play.services.code.scanner)
   implementation(libs.androidx.profileinstaller)
+  implementation(libs.aboutlibraries.core)
   baselineProfile(project(":baselineprofile"))
   implementation("${libs.jna.get()}@aar")
 

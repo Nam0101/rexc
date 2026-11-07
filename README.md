@@ -70,3 +70,7 @@ Any QR code whose text is just an address works too.
 ## Screenshots and video
 
 The images and the intro video are drawn, not captured. [`docs/promo`](docs/promo) recreates the app's screens in React from the Compose theme's colors and spacing, and [Remotion](https://www.remotion.dev) renders them. See its README to change a screen and render again.
+
+## License
+
+rexc is licensed under the [Apache License 2.0](LICENSE). Code adapted from other projects and the bundled terminal themes keep their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The app lists every library it ships under Settings > About > Open-source licenses.

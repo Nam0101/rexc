@@ -17,6 +17,7 @@ import dev.namnv.rexc.lock.DeviceAuth
 fun SettingsRoute(
   onBack: () -> Unit,
   authenticate: (onResult: (Boolean) -> Unit) -> Unit,
+  onOpenLicenses: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val viewModel: SettingsViewModel = hiltViewModel()
@@ -39,6 +40,7 @@ fun SettingsRoute(
       }
     },
     onBack = onBack,
+    onOpenLicenses = onOpenLicenses,
     modifier = modifier,
     lockAvailable = lockAvailable,
   )

@@ -14,6 +14,10 @@ if [ -z "${ANDROID_NDK_HOME:-}" ]; then
   export ANDROID_NDK_HOME
 fi
 export PATH="$HOME/.cargo/bin:$PATH"
+command -v cargo-about > /dev/null || {
+  echo "cargo-about is missing: cargo install cargo-about --version 0.9.3 --locked --features cli" >&2
+  exit 1
+}
 flags=()
 for abi in $ABIS; do flags+=(-t "$abi"); done
 release=()
@@ -26,4 +30,9 @@ lib=$T/debug/librexc_ffi.dylib
 [ -f "$lib" ] || lib=$T/debug/librexc_ffi.so
 rm -rf "$APP/java/uniffi"
 "$T/debug/uniffi-bindgen" generate --library "$lib" --language kotlin --no-format --out-dir "$APP/java"
-echo "Android engine ready: $APP/jniLibs, $APP/java/uniffi"
+# The licenses of the crates linked into the app, and the texts the licenses screen shows for rexc itself.
+mkdir -p "$APP/assets"
+cargo about generate --format json --locked --fail -m crates/rexc-ffi/Cargo.toml -c about.toml -o "$APP/assets/rust-licenses.json"
+cp LICENSE "$APP/assets/LICENSE"
+cp crates/rexc-term/themes/NOTICE.md "$APP/assets/themes-NOTICE.md"
+echo "Android engine ready: $APP/jniLibs, $APP/java/uniffi, $APP/assets"

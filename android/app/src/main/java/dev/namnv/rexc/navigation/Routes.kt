@@ -17,3 +17,7 @@ data class Terminal(val hostId: String, val sessionId: String, val blockId: Stri
 
 @Serializable
 data object Settings : NavKey
+
+/** Settings > About > Open-source licenses. */
+@Serializable
+data object Licenses : NavKey

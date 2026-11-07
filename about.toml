@@ -1,0 +1,14 @@
+# cargo-about: the licenses of the Rust crates linked into the app (scripts/build-android.sh writes
+# android/app/src/main/assets/rust-licenses.json). Where a crate offers a choice, the first listed wins.
+accepted = [
+  "Apache-2.0",
+  "MIT",
+  "ISC",
+  "BSD-3-Clause",
+  "MPL-2.0",
+  "Unicode-3.0",
+  "CDLA-Permissive-2.0",
+]
+targets = ["aarch64-linux-android"]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true

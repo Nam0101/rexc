@@ -4,7 +4,7 @@
 
 Parts of rexc are adapted from [Sheprd](https://github.com/sheprd-labs/sheprd),
 Copyright 2026 Fabien Penso, licensed under the Apache License, Version 2.0
-(full text in [`licenses/Apache-2.0.txt`](licenses/Apache-2.0.txt)). Adapted
+(full text in [`LICENSE`](LICENSE)). Adapted
 from revision `88a7ecf`; each adapted piece carries an `Adapted from sheprd`
 comment naming its source file. The code was rewritten for rexc's own types.
 

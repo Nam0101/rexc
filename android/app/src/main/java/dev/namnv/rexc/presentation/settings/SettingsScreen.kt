@@ -84,6 +84,7 @@ fun SettingsScreen(
   state: SettingsUiState,
   onEvent: (SettingsUiEvent) -> Unit,
   onBack: () -> Unit,
+  onOpenLicenses: () -> Unit,
   modifier: Modifier = Modifier,
   lockAvailable: Boolean = true,
 ) {
@@ -107,7 +108,7 @@ fun SettingsScreen(
       TerminalSection(state, onEvent)
       FeedbackSection(state, onEvent)
       PrivacySection(state.settings.appLock, lockAvailable, onEvent)
-      AboutSection(state.version)
+      AboutSection(state.version, onOpenLicenses)
     }
   }
 }
@@ -245,7 +246,7 @@ private fun PrivacySection(appLock: Boolean, available: Boolean, onEvent: (Setti
 }
 
 @Composable
-private fun AboutSection(version: String) {
+private fun AboutSection(version: String, onOpenLicenses: () -> Unit) {
   val uri = LocalUriHandler.current
   Section("About", Icons.Default.Info) {
     Row(Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m)) {
@@ -257,6 +258,11 @@ private fun AboutSection(version: String) {
       Text("Source code", color = Colors.accent, fontSize = 16.sp)
       Text("github.com/Nam0101/rexc", color = Colors.muted, fontSize = 12.sp)
     }
+    Divider()
+    Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Open", onClick = onOpenLicenses).padding(Space.l)) {
+      Text("Open-source licenses", color = Colors.ink, fontSize = 16.sp)
+      Text("rexc and the code and libraries it ships", color = Colors.muted, fontSize = 12.sp)
+    }
   }
 }
 
@@ -264,25 +270,31 @@ private fun AboutSection(version: String) {
 @Composable
 private fun Section(title: String, icon: ImageVector, content: @Composable ColumnScope.() -> Unit) {
   Column {
-    Row(
-      verticalAlignment = Alignment.CenterVertically,
-      modifier = Modifier.padding(start = Space.xs, bottom = Space.s),
-    ) {
-      Icon(icon, contentDescription = null, tint = Colors.muted, modifier = Modifier.size(16.dp))
-      Text(
-        title,
-        fontSize = 13.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = Colors.muted,
-        modifier = Modifier.padding(start = Space.s),
-      )
-    }
+    SectionTitle(title, icon)
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.card)).background(Colors.surface), content = content)
   }
 }
 
+/** A section's small heading: an icon and its title. */
 @Composable
-private fun Divider() {
+internal fun SectionTitle(title: String, icon: ImageVector) {
+  Row(
+    verticalAlignment = Alignment.CenterVertically,
+    modifier = Modifier.padding(start = Space.xs, bottom = Space.s),
+  ) {
+    Icon(icon, contentDescription = null, tint = Colors.muted, modifier = Modifier.size(16.dp))
+    Text(
+      title,
+      fontSize = 13.sp,
+      fontWeight = FontWeight.SemiBold,
+      color = Colors.muted,
+      modifier = Modifier.padding(start = Space.s),
+    )
+  }
+}
+
+@Composable
+internal fun Divider() {
   HorizontalDivider(color = Colors.line, modifier = Modifier.padding(horizontal = Space.l))
 }
 
