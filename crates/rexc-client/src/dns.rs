@@ -3,7 +3,8 @@
 //! On Android with "Use Tailscale DNS" off (the default for many people), the
 //! OS resolver has never heard of `*.ts.net`, while the tailnet itself is
 //! routed. Tailscale answers those names on every node at 100.100.100.100, so a
-//! tailnet name the system cannot resolve is asked there directly. TLS still
+//! tailnet name the system cannot resolve, or resolves outside the tailnet, is
+//! asked there directly. TLS still
 //! verifies the certificate against the name, never the address.
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -21,23 +22,43 @@ const TYPE_A: u16 = 1;
 
 /// Every address `host` resolves to, system resolver first.
 pub async fn resolve(host: &str, port: u16) -> Result<Vec<SocketAddr>> {
-    let system = match tokio::net::lookup_host((host, port)).await {
-        Ok(addrs) => {
-            let addrs: Vec<SocketAddr> = addrs.collect();
-            if !addrs.is_empty() {
-                return Ok(addrs);
-            }
-            std::io::Error::new(std::io::ErrorKind::NotFound, "no addresses")
-        }
-        Err(e) => e,
-    };
-    if !is_tailnet(host) {
-        return Err(ClientError::Io(system));
+    let system = tokio::net::lookup_host((host, port)).await.map(|addrs| addrs.collect::<Vec<_>>());
+    choose(host, port, system, magic_dns_a(host)).await
+}
+
+/// The addresses for `host` given the system's answer; `magic_dns` is only awaited when that
+/// answer won't do.
+async fn choose(host: &str, port: u16, system: std::io::Result<Vec<SocketAddr>>, magic_dns: impl Future<Output = std::io::Result<Vec<Ipv4Addr>>>) -> Result<Vec<SocketAddr>> {
+    let tailnet = is_tailnet(host);
+    // Some resolvers (Viettel's, for one) answer a name they don't know with their own page's
+    // address instead of failing, so a tailnet name is only taken from them as a tailnet address.
+    if let Ok(addrs) = &system
+        && !addrs.is_empty()
+        && (!tailnet || in_tailnet(addrs))
+    {
+        return system.map_err(ClientError::Io);
     }
-    match magic_dns_a(host).await {
+    if !tailnet {
+        return Err(ClientError::Io(system.err().unwrap_or_else(no_addresses)));
+    }
+    match magic_dns.await {
         Ok(ips) => Ok(ips.into_iter().map(|ip| SocketAddr::new(IpAddr::V4(ip), port)).collect()),
-        Err(magic) => Err(ClientError::Address(format!("can't resolve {host}: {system}; MagicDNS at {MAGIC_DNS}: {magic}"))),
+        // Off the tailnet (a Funnel name, say) the system's answer is all there is.
+        Err(_) if system.as_ref().is_ok_and(|addrs| !addrs.is_empty()) => system.map_err(ClientError::Io),
+        Err(magic) => {
+            let system = system.err().unwrap_or_else(no_addresses);
+            Err(ClientError::Address(format!("can't resolve {host}: {system}; MagicDNS at {MAGIC_DNS}: {magic}")))
+        }
     }
+}
+
+fn no_addresses() -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::NotFound, "no addresses")
+}
+
+/// Whether any of `addrs` is a tailnet address.
+fn in_tailnet(addrs: &[SocketAddr]) -> bool {
+    addrs.iter().any(|a| is_tailnet(&a.ip().to_string()))
 }
 
 async fn magic_dns_a(host: &str) -> std::io::Result<Vec<Ipv4Addr>> {
@@ -116,6 +137,50 @@ fn skip_name(msg: &[u8], mut i: usize) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const NAME: &str = "mini.tail1234.ts.net";
+
+    fn addr(s: &str) -> SocketAddr {
+        s.parse().unwrap()
+    }
+
+    async fn magic_dns_says(ip: [u8; 4]) -> std::io::Result<Vec<Ipv4Addr>> {
+        Ok(vec![Ipv4Addr::from(ip)])
+    }
+
+    async fn magic_dns_unreachable() -> std::io::Result<Vec<Ipv4Addr>> {
+        Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "no answer"))
+    }
+
+    async fn magic_dns_unused() -> std::io::Result<Vec<Ipv4Addr>> {
+        panic!("MagicDNS asked although the system's answer would do")
+    }
+
+    #[tokio::test]
+    async fn a_tailnet_name_resolved_outside_the_tailnet_asks_magic_dns() {
+        // Viettel's DNS answers names it doesn't know with its own page.
+        let got = choose(NAME, 443, Ok(vec![addr("125.235.4.59:443")]), magic_dns_says([100, 123, 228, 123])).await.unwrap();
+        assert_eq!(got, vec![addr("100.123.228.123:443")]);
+        let got = choose(NAME, 443, Err(no_addresses()), magic_dns_says([100, 123, 228, 123])).await.unwrap();
+        assert_eq!(got, vec![addr("100.123.228.123:443")]);
+    }
+
+    #[tokio::test]
+    async fn the_system_answer_stands_when_it_is_in_the_tailnet_or_all_there_is() {
+        for tailnet in ["100.123.228.123:443", "[fd7a:115c:a1e0::1]:443"] {
+            assert_eq!(choose(NAME, 443, Ok(vec![addr(tailnet)]), magic_dns_unused()).await.unwrap(), vec![addr(tailnet)]);
+        }
+        assert_eq!(choose("example.com", 443, Ok(vec![addr("93.184.215.14:443")]), magic_dns_unused()).await.unwrap(), vec![addr("93.184.215.14:443")]);
+        // Off the tailnet a Funnel name only has its public address.
+        assert_eq!(choose(NAME, 443, Ok(vec![addr("3.4.5.6:443")]), magic_dns_unreachable()).await.unwrap(), vec![addr("3.4.5.6:443")]);
+    }
+
+    #[tokio::test]
+    async fn no_answer_anywhere_is_an_error() {
+        assert!(matches!(choose(NAME, 443, Err(no_addresses()), magic_dns_unreachable()).await, Err(ClientError::Address(_))));
+        assert!(matches!(choose("example.com", 443, Err(no_addresses()), magic_dns_unused()).await, Err(ClientError::Io(_))));
+        assert!(matches!(choose("example.com", 443, Ok(vec![]), magic_dns_unused()).await, Err(ClientError::Io(_))));
+    }
 
     #[test]
     fn builds_a_query_in_wire_format() {
